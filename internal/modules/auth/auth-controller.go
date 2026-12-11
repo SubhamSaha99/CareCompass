@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/SubhamSaha99/CareCompass/internal/utils/constant"
 	"github.com/SubhamSaha99/CareCompass/internal/utils/response"
 	"github.com/gin-gonic/gin"
 )
@@ -38,7 +39,7 @@ func (h *AuthController) Register(c *gin.Context) {
 
 	userID, err := h.service.Register(c.Request.Context(), req)
 	if err != nil {
-		if errors.Is(err, ErrEmailAlreadyExists) {
+		if errors.Is(err, constant.ErrEmailAlreadyExists) {
 			response.Failure(
 				c,
 				http.StatusConflict,
@@ -74,7 +75,7 @@ func (h *AuthController) Login(c *gin.Context) {
 
 	result, err := h.service.Login(c.Request.Context(), req)
 	if err != nil {
-		if errors.Is(err, ErrInvalidCredentials) {
+		if errors.Is(err, constant.ErrInvalidCredentials) {
 			response.Failure(
 				c,
 				http.StatusUnauthorized,

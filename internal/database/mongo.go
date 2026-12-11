@@ -30,6 +30,36 @@ func ConnectMongo(ctx context.Context, uri, databaseName string) (
 	return client, client.Database(databaseName), nil
 }
 
+// EnsureIndexes creates indexes required by application collections at startup.
+// MongoDB creates each collection when its indexes are first created.
+func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
+	users := db.Collection("users")
+	_, err := users.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "email", Value: 1}},
+		Options: options.Index().
+			SetName("uniq_users_email").
+			SetUnique(true),
+	})
+	if err != nil {
+		return fmt.Errorf("create users email index: %w", err)
+	}
+
+	clinics := db.Collection("clinics")
+	_, err = clinics.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys:    bson.D{{Key: "owner_user_id", Value: 1}},
+			Options: options.Index().SetUnique(true),
+		},
+		{
+			Keys: bson.D{{Key: "location", Value: "2dsphere"}},
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("create clinic indexes: %w", err)
+	}
+	return nil
+}
+
 // PingMongo verifies that the selected MongoDB database is reachable.
 func PingMongo(ctx context.Context, db *mongo.Database) error {
 	return db.RunCommand(ctx, bson.D{{Key: "ping", Value: 1}}).Err()

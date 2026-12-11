@@ -55,3 +55,10 @@ func (r *AuthRepository) FindByEmail(
 
 	return &user, nil
 }
+
+func (r *AuthRepository) DeleteUser(ctx context.Context, userID bson.ObjectID) error {
+	if _, err := r.collection.DeleteOne(ctx, bson.D{{Key: "_id", Value: userID}}); err != nil {
+		return fmt.Errorf("delete user: %w", err)
+	}
+	return nil
+}

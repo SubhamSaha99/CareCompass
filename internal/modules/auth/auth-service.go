@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	clinicmodule "github.com/SubhamSaha99/CareCompass/internal/modules/clinic"
 	"github.com/SubhamSaha99/CareCompass/internal/utils/constant"
 	"github.com/SubhamSaha99/CareCompass/internal/utils/token"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -17,24 +18,32 @@ import (
 type AuthRepositoryInterface interface {
 	CreateUser(ctx context.Context, user *User) (bson.ObjectID, error)
 	FindByEmail(ctx context.Context, email string) (*User, error)
+	DeleteUser(ctx context.Context, userID bson.ObjectID) error
+}
+
+type ClinicRepositoryInterface interface {
+	CreateClinic(ctx context.Context, clinic *clinicmodule.Clinic) (bson.ObjectID, error)
 }
 
 type AuthService struct {
-	repository AuthRepositoryInterface
-	jwtSecret  []byte
-	tokeExpiry time.Duration
+	repository       AuthRepositoryInterface
+	clinicRepository ClinicRepositoryInterface
+	jwtSecret        []byte
+	tokeExpiry       time.Duration
 }
 
 // Constructor
 func NewAuthService(
 	repository AuthRepositoryInterface,
+	clinicRepository ClinicRepositoryInterface,
 	jwtSecret string,
 	tokenExpiry time.Duration,
 ) *AuthService {
 	return &AuthService{
-		repository: repository,
-		jwtSecret:  []byte(jwtSecret),
-		tokeExpiry: tokenExpiry,
+		repository:       repository,
+		clinicRepository: clinicRepository,
+		jwtSecret:        []byte(jwtSecret),
+		tokeExpiry:       tokenExpiry,
 	}
 }
 
@@ -67,8 +76,8 @@ func (s *AuthService) Register(
 	user := &User{
 		Email:        email,
 		PasswordHash: string(passwordHash),
-		Role:         "clinic_owner",
-		Status:       "active",
+		Type:         req.Type,
+		Status:       1,
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}
@@ -79,6 +88,22 @@ func (s *AuthService) Register(
 			return "", fmt.Errorf("Register: %w", constant.ErrEmailAlreadyExists)
 		}
 		return "", fmt.Errorf("Register: %w", err)
+	}
+
+	clinicRecord := &clinicmodule.Clinic{
+		OwnerUserID:        userId,
+		ClinicName:         strings.TrimSpace(req.ClinicName),
+		ContactNumber:      strings.TrimSpace(req.Mobile),
+		ContactEmail:       email,
+		VerificationStatus: 1,
+		CreatedAt:          now,
+		UpdatedAt:          now,
+	}
+	if _, err := s.clinicRepository.CreateClinic(ctx, clinicRecord); err != nil {
+		if rollbackErr := s.repository.DeleteUser(ctx, userId); rollbackErr != nil {
+			return "", fmt.Errorf("Register: create clinic: %w (delete incomplete user: %v)", err, rollbackErr)
+		}
+		return "", fmt.Errorf("Register: create clinic: %w", err)
 	}
 
 	return userId.Hex(), nil
