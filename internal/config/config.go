@@ -1,0 +1,25 @@
+package config
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/ilyakaznacheev/cleanenv"
+)
+
+type EnvConfig struct {
+	Env           string        `env:"ENV" env-default:"developement"`
+	Port          string        `env:"PORT" env-default:"6060"`
+	JwtSecret     string        `env:"JWT_SECRET" env-default:"abcdefghijkklmnopqrstuvwxyz123456789"`
+	JwtExpiration time.Duration `env:"JWT_EXPIRATION" env-default:"2h"`
+	MongoURI      string        `env:"MONGO_URI" env-default:"mongodb://root:root@localhost:27017/?authSource=admin"`
+	MongoDatabase string        `env:"MONGO_DATABASE" env-default:"care_compass"`
+}
+
+func LoadEnv() (*EnvConfig, error) {
+	var config EnvConfig
+	if err := cleanenv.ReadConfig("./.env", &config); err != nil {
+		return nil, fmt.Errorf("Error loading env %w", err)
+	}
+	return &config, nil
+}
