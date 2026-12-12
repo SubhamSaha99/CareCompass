@@ -2,37 +2,82 @@ package clinic
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
+	"log/slog"
 	"strings"
 	"time"
 
+	"github.com/SubhamSaha99/CareCompass/internal/utils/constant"
+	"github.com/redis/go-redis/v9"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-var ErrNoClinicFieldsToUpdate = errors.New("no clinic fields supplied for update")
+const clinicProfileCacheTTL = 5 * time.Minute
 
+// Repo interface
 type ClinicRepositoryInterface interface {
-	FindByOwnerUserID(ctx context.Context, ownerUserID bson.ObjectID) (*Clinic, error)
-	UpdateClinic(ctx context.Context, ownerUserID bson.ObjectID, updates bson.M) (*Clinic, error)
+	FindByUserID(ctx context.Context, userId bson.ObjectID) (*Clinic, error)
+	UpdateClinic(ctx context.Context, userId bson.ObjectID, updates bson.M) (*Clinic, error)
+}
+
+type ClinicCacheInterface interface {
+	Get(ctx context.Context, key string) (string, error)
+	Set(ctx context.Context, key, value string, ttl time.Duration) error
+	Delete(ctx context.Context, key string) error
 }
 
 type ClinicService struct {
 	repository ClinicRepositoryInterface
+	cache      ClinicCacheInterface
 }
 
-func NewClinicService(repository ClinicRepositoryInterface) *ClinicService {
-	return &ClinicService{repository: repository}
+// Constructor
+func NewClinicService(repository ClinicRepositoryInterface, cache ClinicCacheInterface) *ClinicService {
+	return &ClinicService{repository: repository, cache: cache}
 }
 
-func (s *ClinicService) GetProfile(ctx context.Context, ownerUserID bson.ObjectID) (*Clinic, error) {
-	return s.repository.FindByOwnerUserID(ctx, ownerUserID)
+// Get clinic profile service.
+func (s *ClinicService) GetProfile(
+	ctx context.Context,
+	userId bson.ObjectID,
+) (*Clinic, error) {
+	cacheKey := clinicProfileCacheKey(userId)
+	if s.cache != nil {
+		cached, err := s.cache.Get(ctx, cacheKey)
+		if err == nil {
+			var clinic Clinic
+			if err := json.Unmarshal([]byte(cached), &clinic); err == nil {
+				return &clinic, nil
+			}
+			slog.Warn("Invalid clinic profile cache value", "user_id", userId.Hex(), "error", err)
+			if err := s.cache.Delete(ctx, cacheKey); err != nil {
+				slog.Warn("Could not delete invalid clinic profile cache", "user_id", userId.Hex(), "error", err)
+			}
+		} else if !errors.Is(err, redis.Nil) {
+			slog.Warn("Clinic profile cache read failed", "user_id", userId.Hex(), "error", err)
+		}
+	}
+
+	clinic, err := s.repository.FindByUserID(ctx, userId)
+	if err != nil {
+		return nil, err
+	}
+	if s.cache != nil {
+		if encoded, err := json.Marshal(clinic); err != nil {
+			slog.Warn("Could not encode clinic profile for cache", "user_id", userId.Hex(), "error", err)
+		} else if err := s.cache.Set(ctx, cacheKey, string(encoded), clinicProfileCacheTTL); err != nil {
+			slog.Warn("Clinic profile cache write failed", "user_id", userId.Hex(), "error", err)
+		}
+	}
+	return clinic, nil
 }
 
+// Update clinic profile interface
 func (s *ClinicService) UpdateProfile(
 	ctx context.Context,
-	ownerUserID bson.ObjectID,
+	userId bson.ObjectID,
 	req UpdateClinicDTO,
 ) (*Clinic, error) {
 	if err := req.Validate(); err != nil {
@@ -50,14 +95,12 @@ func (s *ClinicService) UpdateProfile(
 		updates["contact_email"] = strings.TrimSpace(*req.ContactEmail)
 	}
 	if req.Address != nil {
-		state, _ := strconv.ParseUint(strings.TrimSpace(req.Address.State), 10, 16)
-		postalCode, _ := strconv.ParseUint(strings.TrimSpace(req.Address.PostalCode), 10, 16)
 		updates["address"] = ClinicAddress{
 			Street:     strings.TrimSpace(req.Address.Street),
 			City:       strings.TrimSpace(req.Address.City),
 			Country:    strings.TrimSpace(req.Address.Country),
-			State:      uint16(state),
-			PostalCode: uint16(postalCode),
+			State:      req.Address.State,
+			PostalCode: req.Address.PostalCode,
 		}
 	}
 	if req.Location != nil {
@@ -77,13 +120,22 @@ func (s *ClinicService) UpdateProfile(
 		updates["services"] = services
 	}
 	if len(updates) == 0 {
-		return nil, ErrNoClinicFieldsToUpdate
+		return nil, constant.ErrNoClinicFieldsToUpdate
 	}
 
 	updates["updated_at"] = time.Now().UTC()
-	updatedClinic, err := s.repository.UpdateClinic(ctx, ownerUserID, updates)
+	updatedClinic, err := s.repository.UpdateClinic(ctx, userId, updates)
 	if err != nil {
 		return nil, fmt.Errorf("update clinic profile: %w", err)
 	}
+	if s.cache != nil {
+		if err := s.cache.Delete(ctx, clinicProfileCacheKey(userId)); err != nil {
+			slog.Warn("Clinic profile cache invalidation failed", "user_id", userId.Hex(), "error", err)
+		}
+	}
 	return updatedClinic, nil
+}
+
+func clinicProfileCacheKey(userID bson.ObjectID) string {
+	return "clinic:profile:user:" + userID.Hex()
 }

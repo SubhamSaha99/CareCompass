@@ -2,16 +2,14 @@ package clinic
 
 import (
 	"fmt"
-	"strconv"
-	"strings"
 )
 
 type ClinicAddressDTO struct {
 	Street     string `json:"street" binding:"required,min=3,max=200"`
 	City       string `json:"city" binding:"required,min=2,max=100"`
-	State      string `json:"state" binding:"required,min=2,max=100"`
+	State      uint16 `json:"state" binding:"required"`
 	Country    string `json:"country" binding:"required,min=2,max=100"`
-	PostalCode string `json:"postal_code" binding:"required,min=3,max=16"`
+	PostalCode uint32 `json:"postal_code" binding:"required"`
 }
 
 // GeoJSONPointDTO follows GeoJSON ordering: coordinates are [longitude, latitude].
@@ -65,14 +63,6 @@ func (d UpdateClinicDTO) Validate() error {
 	if d.Location != nil {
 		if err := d.Location.Validate(); err != nil {
 			return err
-		}
-	}
-	if d.Address != nil {
-		if _, err := strconv.ParseUint(strings.TrimSpace(d.Address.State), 10, 16); err != nil {
-			return fmt.Errorf("address.state must be a numeric value that fits uint16")
-		}
-		if _, err := strconv.ParseUint(strings.TrimSpace(d.Address.PostalCode), 10, 16); err != nil {
-			return fmt.Errorf("address.postal_code must be a numeric value that fits uint16")
 		}
 	}
 	return nil

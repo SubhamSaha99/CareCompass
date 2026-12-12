@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 const AuthenticatedUserIDKey = "userID"
@@ -51,7 +52,15 @@ func AuthMiddleware(jwtSecret string) gin.HandlerFunc {
 			return
 		}
 
-		c.Set(AuthenticatedUserIDKey, claims.Subject)
+		userID, err := bson.ObjectIDFromHex(claims.Subject)
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
+				"message": "Invalid token subject",
+			})
+			return
+		}
+
+		c.Set(AuthenticatedUserIDKey, userID)
 		c.Next()
 	}
 }

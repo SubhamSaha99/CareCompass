@@ -11,7 +11,7 @@ type ClinicAddress struct {
 	City       string `bson:"city" json:"city"`
 	Country    string `bson:"country" json:"country"`
 	State      uint16 `bson:"state" json:"state"`
-	PostalCode uint16 `bson:"postal_code" json:"postal_code"`
+	PostalCode uint32 `bson:"postal_code" json:"postal_code"`
 }
 
 // GeoJSONPoint stores coordinates in GeoJSON order: [longitude, latitude].

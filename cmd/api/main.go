@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/SubhamSaha99/CareCompass/internal/cache"
 	"github.com/SubhamSaha99/CareCompass/internal/config"
 	"github.com/SubhamSaha99/CareCompass/internal/database"
 	"github.com/SubhamSaha99/CareCompass/internal/modules/auth"
@@ -40,12 +41,31 @@ func main() {
 		return
 	}
 
+	redisCtx, redisCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	redisService, err := cache.ConnectRedis(
+		redisCtx,
+		cfg.RedisAddr,
+		cfg.RedisPassword,
+		cfg.RedisDB,
+	)
+	redisCancel()
+	if err != nil {
+		slog.Error("Redis initialization failed", "error", err)
+		database.DisconnectMongo(context.Background(), mongoClient)
+		return
+	}
+	defer func() {
+		if err := redisService.Close(); err != nil {
+			slog.Error("Redis shutdown failed", "error", err)
+		}
+	}()
+
 	//application server
 	app := gin.Default()
 
 	api := app.Group("/api/v1")
 	auth.AuthRoutes(api, cfg, db)
-	clinic.ClinicRoutes(api, cfg, db)
+	clinic.ClinicRoutes(api, cfg, db, redisService)
 
 	httpServer := server.New(app, cfg.Port)
 	httpServer.RunServer(mongoClient)

@@ -14,6 +14,9 @@ type EnvConfig struct {
 	JwtExpiration time.Duration `env:"JWT_EXPIRATION" env-default:"2h"`
 	MongoURI      string        `env:"MONGO_URI" env-default:"mongodb://root:root@localhost:27017/?authSource=admin"`
 	MongoDatabase string        `env:"MONGO_DATABASE" env-default:"care_compass"`
+	RedisAddr     string        `env:"REDIS_ADDR" env-default:"localhost:6379"`
+	RedisPassword string        `env:"REDIS_PASSWORD"`
+	RedisDB       int           `env:"REDIS_DB" env-default:"0"`
 }
 
 func LoadEnv() (*EnvConfig, error) {

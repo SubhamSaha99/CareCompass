@@ -12,10 +12,12 @@ type ClinicRepository struct {
 	collection *mongo.Collection
 }
 
+// Constructor
 func NewClinicRepository(db *mongo.Database) *ClinicRepository {
 	return &ClinicRepository{collection: db.Collection("clinics")}
 }
 
+// Create clinic.
 func (r *ClinicRepository) CreateClinic(ctx context.Context, clinic *Clinic) (bson.ObjectID, error) {
 	result, err := r.collection.InsertOne(ctx, clinic)
 	if err != nil {
@@ -29,9 +31,13 @@ func (r *ClinicRepository) CreateClinic(ctx context.Context, clinic *Clinic) (bs
 	return id, nil
 }
 
-func (r *ClinicRepository) FindByOwnerUserID(ctx context.Context, ownerUserID bson.ObjectID) (*Clinic, error) {
+// 
+func (r *ClinicRepository) FindByUserID(ctx context.Context, userId bson.ObjectID) (*Clinic, error) {
 	var clinic Clinic
-	if err := r.collection.FindOne(ctx, bson.D{{Key: "owner_user_id", Value: ownerUserID}}).Decode(&clinic); err != nil {
+	if err := r.collection.FindOne(
+		ctx, 
+		bson.D{{Key: "owner_user_id", Value: userId}},
+	).Decode(&clinic); err != nil {
 		return nil, fmt.Errorf("find clinic by owner user ID: %w", err)
 	}
 	return &clinic, nil
@@ -53,5 +59,5 @@ func (r *ClinicRepository) UpdateClinic(
 	if result.MatchedCount == 0 {
 		return nil, mongo.ErrNoDocuments
 	}
-	return r.FindByOwnerUserID(ctx, ownerUserID)
+	return r.FindByUserID(ctx, ownerUserID)
 }
