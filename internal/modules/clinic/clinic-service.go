@@ -16,13 +16,14 @@ import (
 
 const clinicProfileCacheTTL = 5 * time.Minute
 
-// Repo interface
+// Clinic repo interface
 type ClinicRepositoryInterface interface {
 	FindByUserID(ctx context.Context, userId bson.ObjectID) (*Clinic, error)
 	UpdateClinic(ctx context.Context, userId bson.ObjectID, updates bson.M) (*Clinic, error)
 }
 
-type ClinicCacheInterface interface {
+// Cache
+type CacheInterface interface {
 	Get(ctx context.Context, key string) (string, error)
 	Set(ctx context.Context, key, value string, ttl time.Duration) error
 	Delete(ctx context.Context, key string) error
@@ -30,12 +31,18 @@ type ClinicCacheInterface interface {
 
 type ClinicService struct {
 	repository ClinicRepositoryInterface
-	cache      ClinicCacheInterface
+	cache      CacheInterface
 }
 
 // Constructor
-func NewClinicService(repository ClinicRepositoryInterface, cache ClinicCacheInterface) *ClinicService {
-	return &ClinicService{repository: repository, cache: cache}
+func NewClinicService(
+	repository ClinicRepositoryInterface,
+	cache CacheInterface,
+) *ClinicService {
+	return &ClinicService{
+		repository: repository,
+		cache:      cache,
+	}
 }
 
 // Get clinic profile service.
@@ -43,7 +50,9 @@ func (s *ClinicService) GetProfile(
 	ctx context.Context,
 	userId bson.ObjectID,
 ) (*Clinic, error) {
-	cacheKey := clinicProfileCacheKey(userId)
+	// Cache retreival.
+	// if the data isn't in the cache it will set the value after db fetch.
+	cacheKey := "clinic:profile:user:" + userId.Hex()
 	if s.cache != nil {
 		cached, err := s.cache.Get(ctx, cacheKey)
 		if err == nil {
@@ -60,10 +69,13 @@ func (s *ClinicService) GetProfile(
 		}
 	}
 
+	// Fetching data from db
 	clinic, err := s.repository.FindByUserID(ctx, userId)
 	if err != nil {
 		return nil, err
 	}
+
+	// Setting in cache.
 	if s.cache != nil {
 		if encoded, err := json.Marshal(clinic); err != nil {
 			slog.Warn("Could not encode clinic profile for cache", "user_id", userId.Hex(), "error", err)
@@ -128,14 +140,13 @@ func (s *ClinicService) UpdateProfile(
 	if err != nil {
 		return nil, fmt.Errorf("update clinic profile: %w", err)
 	}
+
+	// Delete old cached value.
+	cacheKey := "clinic:profile:user:" + userId.Hex()
 	if s.cache != nil {
-		if err := s.cache.Delete(ctx, clinicProfileCacheKey(userId)); err != nil {
+		if err := s.cache.Delete(ctx, cacheKey); err != nil {
 			slog.Warn("Clinic profile cache invalidation failed", "user_id", userId.Hex(), "error", err)
 		}
 	}
 	return updatedClinic, nil
-}
-
-func clinicProfileCacheKey(userID bson.ObjectID) string {
-	return "clinic:profile:user:" + userID.Hex()
 }

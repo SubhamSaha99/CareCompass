@@ -10,6 +10,7 @@ import (
 	"github.com/SubhamSaha99/CareCompass/internal/database"
 	"github.com/SubhamSaha99/CareCompass/internal/modules/auth"
 	"github.com/SubhamSaha99/CareCompass/internal/modules/clinic"
+	"github.com/SubhamSaha99/CareCompass/internal/modules/doctor"
 	"github.com/SubhamSaha99/CareCompass/internal/server"
 	"github.com/gin-gonic/gin"
 )
@@ -23,7 +24,7 @@ func main() {
 		return
 	}
 
-	// Connecting & ping database
+	// Initialize & ping database
 	ctx, cancel := context.WithTimeout(
 		context.Background(),
 		10*time.Second,
@@ -41,6 +42,7 @@ func main() {
 		return
 	}
 
+	// Initializing redis.
 	redisCtx, redisCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	redisService, err := cache.ConnectRedis(
 		redisCtx,
@@ -60,12 +62,13 @@ func main() {
 		}
 	}()
 
-	//application server
+	// Initialize application server
 	app := gin.Default()
 
 	api := app.Group("/api/v1")
 	auth.AuthRoutes(api, cfg, db)
 	clinic.ClinicRoutes(api, cfg, db, redisService)
+	doctor.DoctorRoutes(api, cfg, db)
 
 	httpServer := server.New(app, cfg.Port)
 	httpServer.RunServer(mongoClient)

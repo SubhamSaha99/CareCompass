@@ -57,6 +57,14 @@ func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
 	if err != nil {
 		return fmt.Errorf("create clinic indexes: %w", err)
 	}
+
+	doctors := db.Collection("doctors")
+	_, err = doctors.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "clinic_id", Value: 1}},
+	})
+	if err != nil {
+		return fmt.Errorf("create doctor clinic index: %w", err)
+	}
 	return nil
 }
 
