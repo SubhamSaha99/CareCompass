@@ -1,9 +1,16 @@
+import {
+  getCookie,
+  getJwtRemainingSeconds,
+  removeCookie,
+  setCookie,
+} from '@/lib/cookies'
 import type { APIResponse } from '@/types/api'
 
 const RAW_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api/v1'
 const API_BASE_URL = RAW_BASE_URL.replace(/\/+$/, '')
 
-export const AUTH_STORAGE_KEY = 'carecompass_auth_v1'
+export const AUTH_TOKEN_COOKIE = 'carecompass_access_token'
+export const AUTH_USER_COOKIE = 'carecompass_auth_user'
 
 export class ApiError extends Error {
   status: number
@@ -24,15 +31,34 @@ export function setUnauthorizedListener(listener: UnauthorizedListener | null) {
   unauthorizedListener = listener
 }
 
+/** Reads the auth access token from cookies. */
 export function getStoredAccessToken(): string | null {
+  const token = getCookie(AUTH_TOKEN_COOKIE)
+  return token || null
+}
+
+/** Reads and parses serialized user metadata from cookies. */
+export function getStoredAuthUser<T>(): T | null {
+  const raw = getCookie(AUTH_USER_COOKIE)
+  if (!raw) return null
   try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as { access_token?: string }
-    return parsed.access_token || null
+    return JSON.parse(raw) as T
   } catch {
     return null
   }
+}
+
+/** Persists the access token and user metadata in browser cookies. */
+export function saveAuthCookies(accessToken: string, user: unknown): void {
+  const maxAgeSeconds = getJwtRemainingSeconds(accessToken)
+  setCookie(AUTH_TOKEN_COOKIE, accessToken, { maxAgeSeconds })
+  setCookie(AUTH_USER_COOKIE, JSON.stringify(user), { maxAgeSeconds })
+}
+
+/** Clears auth token and user metadata cookies. */
+export function clearAuthCookies(): void {
+  removeCookie(AUTH_TOKEN_COOKIE)
+  removeCookie(AUTH_USER_COOKIE)
 }
 
 interface RequestOptions extends Omit<RequestInit, 'body'> {

@@ -9,14 +9,17 @@ import {
 } from 'react'
 
 import {
-  AUTH_STORAGE_KEY,
+  clearAuthCookies,
+  getStoredAccessToken,
+  getStoredAuthUser,
+  saveAuthCookies,
   setUnauthorizedListener,
 } from '@/services/apiClient'
 import type { AuthUser, LoginResponseDTO } from '@/types/auth'
 
 interface AuthSession {
   access_token: string
-  user: AuthUser
+  user: AuthUser | null
 }
 
 interface AuthContextValue {
@@ -30,17 +33,12 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 function readStoredSession(): AuthSession | null {
-  try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<AuthSession>
-    if (!parsed.access_token || !parsed.user) return null
-    return {
-      access_token: parsed.access_token,
-      user: parsed.user,
-    }
-  } catch {
-    return null
+  const accessToken = getStoredAccessToken()
+  if (!accessToken) return null
+
+  return {
+    access_token: accessToken,
+    user: getStoredAuthUser<AuthUser>(),
   }
 }
 
@@ -54,18 +52,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       access_token: payload.access_token,
       user: payload.user,
     }
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(nextSession))
+    saveAuthCookies(payload.access_token, payload.user)
     setSessionState(nextSession)
   }, [])
 
   const signOut = useCallback(() => {
-    localStorage.removeItem(AUTH_STORAGE_KEY)
+    clearAuthCookies()
     setSessionState(null)
   }, [])
 
   useEffect(() => {
     setUnauthorizedListener(() => {
-      localStorage.removeItem(AUTH_STORAGE_KEY)
+      clearAuthCookies()
       setSessionState(null)
     })
     return () => setUnauthorizedListener(null)
