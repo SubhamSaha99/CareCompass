@@ -13,13 +13,14 @@ func ClinicRoutes(
 	cfg *config.EnvConfig,
 	db *mongo.Database,
 	redisCache *cache.RedisService,
+	sessions middlewares.SessionValidator,
 ) {
 	repository := NewClinicRepository(db)
 	service := NewClinicService(repository, redisCache)
 	controller := NewClinicController(service)
 
 	clinicRoutes := router.Group("/clinics")
-	clinicRoutes.Use(middlewares.AuthMiddleware(cfg.JwtSecret))
+	clinicRoutes.Use(middlewares.AuthMiddleware(cfg.JwtSecret, sessions))
 	clinicRoutes.GET("/clinic-profile", controller.GetProfile)
 	clinicRoutes.PATCH("/clinic-profile", controller.UpdateProfile)
 }

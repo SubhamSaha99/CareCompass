@@ -15,10 +15,23 @@ type LoginDTO struct {
 	Password string `json:"password" binding:"required"`
 }
 
+type RefreshTokenDTO struct {
+	RefreshToken string `json:"refresh_token" binding:"required"`
+}
+
 type LoginResponseDTO struct {
-	User      UserResponseDTO `json:"user"`
-	Token     string          `json:"access_token"`
-	TokenType string          `json:"token_type"`
+	Token        string          `json:"access_token"`
+	RefreshToken string          `json:"refresh_token"`
+	TokenType    string          `json:"token_type"`
+	ExpiresIn    int64           `json:"expires_in"`
+	User         UserResponseDTO `json:"user"`
+}
+
+type TokenPairDTO struct {
+	Token        string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+	TokenType    string `json:"token_type"`
+	ExpiresIn    int64  `json:"expires_in"`
 }
 
 type UserResponseDTO struct {

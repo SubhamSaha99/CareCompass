@@ -4,6 +4,7 @@ import type {
   LoginResponseDTO,
   RegisterDTO,
   RegisterResponseData,
+  TokenPairDTO,
 } from '@/types/auth'
 
 export async function registerClinic(
@@ -21,5 +22,19 @@ export async function loginClinic(
   return apiRequest<LoginResponseDTO>('/auth/Login', {
     method: 'POST',
     body: payload,
+  })
+}
+
+export async function logoutClinic(): Promise<void> {
+  await apiRequest<null>('/auth/Logout', {
+    method: 'POST',
+    requiresAuth: true,
+  })
+}
+
+export async function refreshClinic(refreshToken: string): Promise<TokenPairDTO> {
+  return apiRequest<TokenPairDTO>('/auth/Refresh', {
+    method: 'POST',
+    body: { refresh_token: refreshToken },
   })
 }

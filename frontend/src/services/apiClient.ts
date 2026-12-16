@@ -26,9 +26,16 @@ export class ApiError extends Error {
 
 type UnauthorizedListener = () => void
 let unauthorizedListener: UnauthorizedListener | null = null
+type TokenRefreshHandler = () => Promise<string | null>
+let tokenRefreshHandler: TokenRefreshHandler | null = null
+let pendingRefresh: Promise<string | null> | null = null
 
 export function setUnauthorizedListener(listener: UnauthorizedListener | null) {
   unauthorizedListener = listener
+}
+
+export function setTokenRefreshHandler(handler: TokenRefreshHandler | null) {
+  tokenRefreshHandler = handler
 }
 
 /** Reads the auth access token from cookies. */
@@ -84,19 +91,41 @@ export async function apiRequest<T>(
     }
   }
 
-  let response: Response
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+  const send = async (accessToken?: string) => {
+    const attemptHeaders = new Headers(requestHeaders)
+    if (requiresAuth && accessToken) {
+      attemptHeaders.set('Authorization', `Bearer ${accessToken}`)
+    }
+    return fetch(`${API_BASE_URL}${path}`, {
       ...rest,
-      headers: requestHeaders,
+      headers: attemptHeaders,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     })
+  }
+
+  let response: Response
+  try {
+    response = await send()
   } catch {
     throw new ApiError(
       'Unable to reach CareCompass API. Please verify the backend server is running.',
       0,
       'NETWORK_ERROR',
     )
+  }
+
+  if (response.status === 401 && requiresAuth && tokenRefreshHandler) {
+    try {
+      if (!pendingRefresh) {
+        pendingRefresh = tokenRefreshHandler().finally(() => {
+          pendingRefresh = null
+        })
+      }
+      const accessToken = await pendingRefresh
+      if (accessToken) response = await send(accessToken)
+    } catch {
+      // The unauthorized handler below clears the local session.
+    }
   }
 
   let payload: Partial<APIResponse<T>> & { message?: string } = {}

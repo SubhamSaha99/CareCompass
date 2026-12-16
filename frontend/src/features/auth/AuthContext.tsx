@@ -13,12 +13,15 @@ import {
   getStoredAccessToken,
   getStoredAuthUser,
   saveAuthCookies,
+  setTokenRefreshHandler,
   setUnauthorizedListener,
 } from '@/services/apiClient'
 import type { AuthUser, LoginResponseDTO } from '@/types/auth'
+import { logoutClinic, refreshClinic } from '@/services/authApi'
 
 interface AuthSession {
   access_token: string
+  refresh_token?: string
   user: AuthUser | null
 }
 
@@ -27,7 +30,7 @@ interface AuthContextValue {
   token: string | null
   isAuthenticated: boolean
   setSession: (payload: LoginResponseDTO) => void
-  signOut: () => void
+  signOut: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -50,24 +53,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const setSession = useCallback((payload: LoginResponseDTO) => {
     const nextSession: AuthSession = {
       access_token: payload.access_token,
+      refresh_token: payload.refresh_token,
       user: payload.user,
     }
     saveAuthCookies(payload.access_token, payload.user)
     setSessionState(nextSession)
   }, [])
 
-  const signOut = useCallback(() => {
-    clearAuthCookies()
-    setSessionState(null)
+  const signOut = useCallback(async () => {
+    try {
+      await logoutClinic()
+    } catch {
+      // Clear the local credentials even if the server cannot be reached.
+    } finally {
+      clearAuthCookies()
+      setSessionState(null)
+    }
   }, [])
 
   useEffect(() => {
+    setTokenRefreshHandler(async () => {
+      if (!session?.refresh_token) return null
+      try {
+        const tokens = await refreshClinic(session.refresh_token)
+        const nextSession: AuthSession = {
+          access_token: tokens.access_token,
+          refresh_token: tokens.refresh_token,
+          user: session.user,
+        }
+        saveAuthCookies(tokens.access_token, session.user)
+        setSessionState(nextSession)
+        return tokens.access_token
+      } catch {
+        return null
+      }
+    })
     setUnauthorizedListener(() => {
       clearAuthCookies()
       setSessionState(null)
     })
-    return () => setUnauthorizedListener(null)
-  }, [])
+    return () => {
+      setTokenRefreshHandler(null)
+      setUnauthorizedListener(null)
+    }
+  }, [session])
 
   const value = useMemo<AuthContextValue>(
     () => ({

@@ -107,7 +107,7 @@ export function RegisterPage() {
   return (
     <div className="min-h-screen bg-background flex flex-col lg:grid lg:grid-cols-12">
       {/* Left branding panel */}
-      <div className="hidden lg:flex lg:col-span-5 flex-col justify-between bg-gradient-to-br from-teal-950 via-teal-900 to-slate-900 p-10 text-white">
+      <div className="hidden lg:flex lg:col-span-5 flex-col justify-between bg-linear-to-br from-teal-950 via-teal-900 to-slate-900 p-10 text-white">
         <div className="space-y-8">
           <Link to="/" className="inline-flex items-center gap-2.5">
             <div className="flex size-9 items-center justify-center rounded-lg bg-white/15 text-white">

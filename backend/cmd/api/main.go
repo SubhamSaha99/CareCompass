@@ -68,9 +68,10 @@ func main() {
 	app.Use(middlewares.CORS(cfg.CORSAllowedOrigins))
 
 	api := app.Group("/api/v1")
-	auth.AuthRoutes(api, cfg, db)
-	clinic.ClinicRoutes(api, cfg, db, redisService)
-	doctor.DoctorRoutes(api, cfg, db, redisService)
+	authRepository := auth.NewAuthRepository(db)
+	auth.AuthRoutes(api, cfg, db, redisService, authRepository)
+	clinic.ClinicRoutes(api, cfg, db, redisService, authRepository)
+	doctor.DoctorRoutes(api, cfg, db, redisService, authRepository)
 
 	httpServer := server.New(app, cfg.Port)
 	httpServer.RunServer(mongoClient)

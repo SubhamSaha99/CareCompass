@@ -44,6 +44,32 @@ func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
 		return fmt.Errorf("create users email index: %w", err)
 	}
 
+	sessions := db.Collection("user_sessions")
+	_, err = sessions.Indexes().CreateMany(ctx, []mongo.IndexModel{
+		{
+			Keys: bson.D{{Key: "session_id", Value: 1}},
+			Options: options.Index().
+				SetName("uniq_user_sessions_session_id").
+				SetUnique(true),
+		},
+		{
+			Keys: bson.D{
+				{Key: "user_id", Value: 1},
+				{Key: "is_active", Value: 1},
+			},
+			Options: options.Index().SetName("idx_user_sessions_user_active"),
+		},
+		{
+			Keys: bson.D{{Key: "expires_at", Value: 1}},
+			Options: options.Index().
+				SetName("ttl_user_sessions_expires_at").
+				SetExpireAfterSeconds(0),
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("create user session indexes: %w", err)
+	}
+
 	clinics := db.Collection("clinics")
 	_, err = clinics.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{

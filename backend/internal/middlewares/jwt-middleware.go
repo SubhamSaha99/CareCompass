@@ -1,17 +1,23 @@
 package middlewares
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
+	"github.com/SubhamSaha99/CareCompass/internal/utils/token"
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 const AuthenticatedUserIDKey = "userID"
+const AuthenticatedSessionIDKey = "sessionID"
 
-func AuthMiddleware(jwtSecret string) gin.HandlerFunc {
+type SessionValidator interface {
+	IsSessionActive(ctx context.Context, sessionID string, userID bson.ObjectID) (bool, error)
+}
+
+func AuthMiddleware(jwtSecret string, sessions SessionValidator) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
 
@@ -25,33 +31,20 @@ func AuthMiddleware(jwtSecret string) gin.HandlerFunc {
 			return
 		}
 
-		token, err := jwt.ParseWithClaims(
-			parts[1],
-			&jwt.RegisteredClaims{},
-			func(token *jwt.Token) (any, error) {
-				if token.Method != jwt.SigningMethodHS256 {
-					return nil, jwt.ErrSignatureInvalid
-				}
-
-				return []byte(jwtSecret), nil
-			},
-		)
-
-		if err != nil || !token.Valid {
+		claims, err := token.ParseJWT(parts[1], token.DeriveSecret([]byte(jwtSecret), "access"))
+		if err != nil || claims.Type != token.AccessTokenType || claims.SessionID == "" {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 				"message": "Invalid or expired token",
 			})
 			return
 		}
 
-		claims, ok := token.Claims.(*jwt.RegisteredClaims)
-		if !ok || claims.Subject == "" {
+		if claims.Subject == "" {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
 				"message": "Invalid token claims",
 			})
 			return
 		}
-
 		userID, err := bson.ObjectIDFromHex(claims.Subject)
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
@@ -59,8 +52,18 @@ func AuthMiddleware(jwtSecret string) gin.HandlerFunc {
 			})
 			return
 		}
+		active, err := sessions.IsSessionActive(c.Request.Context(), claims.SessionID, userID)
+		if err != nil {
+			c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"message": "Session validation is temporarily unavailable"})
+			return
+		}
+		if !active {
+			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Session is no longer active"})
+			return
+		}
 
 		c.Set(AuthenticatedUserIDKey, userID)
+		c.Set(AuthenticatedSessionIDKey, claims.SessionID)
 		c.Next()
 	}
 }
