@@ -70,6 +70,15 @@ func EnsureIndexes(ctx context.Context, db *mongo.Database) error {
 		return fmt.Errorf("create user session indexes: %w", err)
 	}
 
+	tourists := db.Collection("tourists")
+	_, err = tourists.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "user_id", Value: 1}},
+		Options: options.Index().SetName("uniq_tourists_user_id").SetUnique(true),
+	})
+	if err != nil {
+		return fmt.Errorf("create tourist user index: %w", err)
+	}
+
 	clinics := db.Collection("clinics")
 	_, err = clinics.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{

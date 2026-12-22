@@ -11,6 +11,7 @@ const API_BASE_URL = RAW_BASE_URL.replace(/\/+$/, '')
 
 export const AUTH_TOKEN_COOKIE = 'carecompass_access_token'
 export const AUTH_USER_COOKIE = 'carecompass_auth_user'
+export const AUTH_ROLE_COOKIE = 'carecompass_auth_role'
 
 export class ApiError extends Error {
   status: number
@@ -55,17 +56,34 @@ export function getStoredAuthUser<T>(): T | null {
   }
 }
 
-/** Persists the access token and user metadata in browser cookies. */
-export function saveAuthCookies(accessToken: string, user: unknown): void {
+/** Reads the stored account role ('clinic' | 'tourist') from cookies. */
+export function getStoredAuthRole(): 'clinic' | 'tourist' | null {
+  const role = getCookie(AUTH_ROLE_COOKIE)
+  if (role === 'clinic' || role === 'tourist') {
+    return role
+  }
+  return null
+}
+
+/** Persists the access token, user metadata, and optional role in browser cookies. */
+export function saveAuthCookies(
+  accessToken: string,
+  user: unknown,
+  role?: 'clinic' | 'tourist',
+): void {
   const maxAgeSeconds = getJwtRemainingSeconds(accessToken)
   setCookie(AUTH_TOKEN_COOKIE, accessToken, { maxAgeSeconds })
   setCookie(AUTH_USER_COOKIE, JSON.stringify(user), { maxAgeSeconds })
+  if (role) {
+    setCookie(AUTH_ROLE_COOKIE, role, { maxAgeSeconds })
+  }
 }
 
-/** Clears auth token and user metadata cookies. */
+/** Clears auth token, user metadata, and role cookies. */
 export function clearAuthCookies(): void {
   removeCookie(AUTH_TOKEN_COOKIE)
   removeCookie(AUTH_USER_COOKIE)
+  removeCookie(AUTH_ROLE_COOKIE)
 }
 
 interface RequestOptions extends Omit<RequestInit, 'body'> {

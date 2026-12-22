@@ -28,7 +28,7 @@ import {
 } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { useAuth } from '@/features/auth/AuthContext'
+import { getDashboardPathForRole, useAuth } from '@/features/auth/AuthContext'
 import { ApiError } from '@/services/apiClient'
 import { loginClinic } from '@/services/authApi'
 
@@ -37,7 +37,7 @@ interface LocationState {
 }
 
 export function SignInPage() {
-  const { isAuthenticated, setSession } = useAuth()
+  const { isAuthenticated, role, setSession } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
@@ -52,10 +52,13 @@ export function SignInPage() {
   const [error, setError] = useState<string | null>(null)
 
   const state = location.state as LocationState | null
-  const redirectTarget = state?.from?.pathname || '/dashboard'
+  const redirectTarget =
+    state?.from?.pathname && state.from.pathname.startsWith('/dashboard')
+      ? state.from.pathname
+      : '/dashboard'
 
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />
+    return <Navigate to={getDashboardPathForRole(role)} replace />
   }
 
   const handleSubmit = async (e: FormEvent) => {
@@ -68,7 +71,7 @@ export function SignInPage() {
         email: email.trim(),
         password,
       })
-      setSession(result)
+      setSession(result, 'clinic')
       navigate(redirectTarget, { replace: true })
     } catch (err) {
       if (err instanceof ApiError) {
@@ -195,15 +198,26 @@ export function SignInPage() {
               </Button>
             </form>
 
-            <p className="pt-2 text-center text-sm text-muted-foreground">
-              New clinic on CareCompass?{' '}
-              <Link
-                to="/register"
-                className="font-semibold text-primary hover:underline"
-              >
-                Register your clinic
-              </Link>
-            </p>
+            <div className="space-y-2 pt-2 text-center text-sm text-muted-foreground">
+              <p>
+                New clinic on CareCompass?{' '}
+                <Link
+                  to="/register"
+                  className="font-semibold text-primary hover:underline"
+                >
+                  Register your clinic
+                </Link>
+              </p>
+              <p className="text-xs">
+                Traveling and need medical care?{' '}
+                <Link
+                  to="/tourist/signin"
+                  className="font-medium text-primary hover:underline"
+                >
+                  Sign in as a tourist
+                </Link>
+              </p>
+            </div>
           </CardContent>
         </Card>
       </div>

@@ -3,11 +3,13 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
-import { useAuth } from '@/features/auth/AuthContext'
+import { getDashboardPathForRole, useAuth } from '@/features/auth/AuthContext'
 
 export function PublicNavbar() {
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, role } = useAuth()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const dashboardPath = getDashboardPathForRole(role)
+  const dashboardLabel = role === 'tourist' ? 'My Dashboard' : 'Clinic Dashboard'
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/80 bg-white/90 backdrop-blur-md">
@@ -51,15 +53,18 @@ export function PublicNavbar() {
         <div className="hidden md:flex items-center gap-3">
           {isAuthenticated ? (
             <Button asChild>
-              <Link to="/dashboard">Clinic Dashboard</Link>
+              <Link to={dashboardPath}>{dashboardLabel}</Link>
             </Button>
           ) : (
             <>
+              <Button variant="ghost" size="sm" asChild className="text-muted-foreground">
+                <Link to="/signin">For Clinics</Link>
+              </Button>
               <Button variant="ghost" asChild>
-                <Link to="/signin">Clinic Sign In</Link>
+                <Link to="/tourist/signin">Traveler Sign In</Link>
               </Button>
               <Button asChild>
-                <Link to="/register">Register Clinic</Link>
+                <Link to="/tourist/signup">Traveler Sign Up</Link>
               </Button>
             </>
           )}
@@ -103,15 +108,18 @@ export function PublicNavbar() {
           <div className="flex flex-col gap-2 pt-2 border-t border-border">
             {isAuthenticated ? (
               <Button asChild className="w-full">
-                <Link to="/dashboard">Clinic Dashboard</Link>
+                <Link to={dashboardPath}>{dashboardLabel}</Link>
               </Button>
             ) : (
               <>
-                <Button variant="outline" asChild className="w-full">
-                  <Link to="/signin">Clinic Sign In</Link>
-                </Button>
                 <Button asChild className="w-full">
-                  <Link to="/register">Register Clinic</Link>
+                  <Link to="/tourist/signup">Traveler Sign Up</Link>
+                </Button>
+                <Button variant="outline" asChild className="w-full">
+                  <Link to="/tourist/signin">Traveler Sign In</Link>
+                </Button>
+                <Button variant="ghost" size="sm" asChild className="w-full text-muted-foreground">
+                  <Link to="/signin">For Clinics</Link>
                 </Button>
               </>
             )}

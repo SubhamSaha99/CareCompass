@@ -22,7 +22,7 @@ type GeoJSONPoint struct {
 
 type Clinic struct {
 	ID                 bson.ObjectID `bson:"_id,omitempty" json:"id"`
-	OwnerUserID        bson.ObjectID `bson:"owner_user_id" json:"-"`
+	UserId        bson.ObjectID `bson:"owner_user_id" json:"-"`
 	ClinicName         string        `bson:"name" json:"name"`
 	ContactNumber      string        `bson:"contact_number" json:"contact_number"`
 	ContactEmail       string        `bson:"contact_email,omitempty" json:"contact_email,omitempty"`

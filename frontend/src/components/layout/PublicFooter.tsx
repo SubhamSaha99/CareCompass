@@ -32,6 +32,16 @@ export function PublicFooter() {
             <h4 className="text-sm font-semibold text-white">For Travelers</h4>
             <ul className="space-y-2 text-sm text-slate-400">
               <li>
+                <Link to="/tourist/signup" className="hover:text-white transition-colors">
+                  Create Traveler Account
+                </Link>
+              </li>
+              <li>
+                <Link to="/tourist/signin" className="hover:text-white transition-colors">
+                  Traveler Sign In
+                </Link>
+              </li>
+              <li>
                 <a href="/#find-doctors" className="hover:text-white transition-colors">
                   Search Doctors
                 </a>

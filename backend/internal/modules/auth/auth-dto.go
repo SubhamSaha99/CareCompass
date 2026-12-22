@@ -2,12 +2,18 @@ package auth
 
 import "time"
 
-type RegisterDTO struct {
+type ClinicRegisterDTO struct {
 	ClinicName string `json:"clinic_name" binding:"required,min=2,max=120"`
 	Mobile     string `json:"mobile" binding:"required,min=7,max=20"`
 	Email      string `json:"email" binding:"required,email"`
-	Type       uint16 `json:"type" binding:"required"`
 	Password   string `json:"password" binding:"required,min=8"`
+}
+
+type TouristRegisterDTO struct {
+	FullName string `json:"full_name" binding:"required,min=2,max=120"`
+	Mobile   string `json:"mobile" binding:"required,min=7,max=20"`
+	Email    string `json:"email" binding:"required,email"`
+	Password string `json:"password" binding:"required,min=8"`
 }
 
 type LoginDTO struct {

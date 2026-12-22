@@ -9,6 +9,8 @@ import (
 type User struct {
 	ID           bson.ObjectID `bson:"_id,omitempty" json:"id"`
 	Email        string        `bson:"email" json:"email"`
+	FullName     string        `bson:"full_name,omitempty" json:"full_name,omitempty"`
+	Mobile       string        `bson:"mobile,omitempty" json:"mobile,omitempty"`
 	PasswordHash string        `bson:"password_hash" json:"-"`
 	Type         uint16        `bson:"type" json:"type"`
 	Status       uint16        `bson:"status" json:"status"`

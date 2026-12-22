@@ -13,8 +13,9 @@ import (
 )
 
 type AuthServiceInterface interface {
-	Register(ctx context.Context, req RegisterDTO) (string, error)
-	Login(ctx context.Context, req LoginDTO, remoteAddr, userAgent string) (*LoginResponseDTO, error)
+	RegisterClinic(ctx context.Context, req ClinicRegisterDTO) (string, error)
+	RegisterTourist(ctx context.Context, req TouristRegisterDTO) (string, error)
+	Login(ctx context.Context, req LoginDTO, userType uint16, remoteAddr, userAgent string) (*LoginResponseDTO, error)
 	Refresh(ctx context.Context, req RefreshTokenDTO) (*TokenPairDTO, error)
 	Logout(ctx context.Context, sessionID string, userID bson.ObjectID) error
 }
@@ -28,85 +29,69 @@ func NewAuthController(service AuthServiceInterface) *AuthController {
 	return &AuthController{service: service}
 }
 
-// Register user controller
-func (h *AuthController) Register(c *gin.Context) {
-	var req RegisterDTO
+// RegisterClinic handles clinic owner registration.
+func (h *AuthController) RegisterClinic(c *gin.Context) {
+	var req ClinicRegisterDTO
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Failure(
-			c,
-			http.StatusBadRequest,
-			"INVALID_REQUEST",
-			"A valid email and password of at least 8 characters are required",
-		)
+		response.Failure(c, http.StatusBadRequest, "INVALID_REQUEST", "Clinic name, mobile, valid email, and password of at least 8 characters are required")
 		return
 	}
+	h.register(c, func() (string, error) { return h.service.RegisterClinic(c.Request.Context(), req) })
+}
 
-	userID, err := h.service.Register(c.Request.Context(), req)
+// RegisterTourist handles tourist registration.
+func (h *AuthController) RegisterTourist(c *gin.Context) {
+	var req TouristRegisterDTO
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Failure(c, http.StatusBadRequest, "INVALID_REQUEST", "Full name, mobile, valid email, and password of at least 8 characters are required")
+		return
+	}
+	h.register(c, func() (string, error) { return h.service.RegisterTourist(c.Request.Context(), req) })
+}
+
+func (h *AuthController) register(c *gin.Context, register func() (string, error)) {
+	userID, err := register()
 	if err != nil {
 		if errors.Is(err, constant.ErrEmailAlreadyExists) {
-			response.Failure(
-				c,
-				http.StatusConflict,
-				"EMAIL_ALREADY_EXISTS",
-				"An account with this email already exists",
-			)
+			response.Failure(c, http.StatusConflict, "EMAIL_ALREADY_EXISTS", "An account with this email already exists")
 			return
 		}
-		response.Failure(
-			c,
-			http.StatusInternalServerError,
-			"REGISTRATION_FAILED",
-			"Could not create the account",
-		)
+		response.Failure(c, http.StatusInternalServerError, "REGISTRATION_FAILED", "Could not create the account")
 		return
 	}
-
 	response.Success(c, http.StatusCreated, "Account created", gin.H{"user_id": userID})
 }
 
-// User login controller.
-func (h *AuthController) Login(c *gin.Context) {
+// LoginClinic handles clinic owner login.
+func (h *AuthController) LoginClinic(c *gin.Context) {
+	h.login(c, constant.UserTypeClinic)
+}
+
+// LoginTourist handles tourist login.
+func (h *AuthController) LoginTourist(c *gin.Context) {
+	h.login(c, constant.UserTypeTourist)
+}
+
+func (h *AuthController) login(c *gin.Context, userType uint16) {
 	var req LoginDTO
 	if err := c.ShouldBindJSON(&req); err != nil {
-		response.Failure(
-			c,
-			http.StatusBadRequest,
-			"INVALID_REQUEST",
-			"A valid email and password are required",
-		)
+		response.Failure(c, http.StatusBadRequest, "INVALID_REQUEST", "A valid email and password are required")
 		return
 	}
-
-	result, err := h.service.Login(c.Request.Context(), req, c.ClientIP(), c.Request.UserAgent())
+	result, err := h.service.Login(c.Request.Context(), req, userType, c.ClientIP(), c.Request.UserAgent())
 	if err != nil {
 		if errors.Is(err, constant.ErrInvalidCredentials) {
-			response.Failure(
-				c,
-				http.StatusUnauthorized,
-				"INVALID_CREDENTIALS",
-				"Invalid email or password",
-			)
+			response.Failure(c, http.StatusUnauthorized, "INVALID_CREDENTIALS", "Invalid email or password")
 			return
 		}
 		if errors.Is(err, constant.ErrLoginRateLimited) {
 			response.Failure(c, http.StatusTooManyRequests, "LOGIN_RATE_LIMITED", "Too many login attempts. Try again in 15 minutes")
 			return
 		}
-		response.Failure(
-			c,
-			http.StatusInternalServerError,
-			"LOGIN_FAILED",
-			"Could not log in",
-		)
+		response.Failure(c, http.StatusInternalServerError, "LOGIN_FAILED", "Could not log in")
 		return
 	}
-
-	response.Success(
-		c,
-		http.StatusOK,
-		"Login successful",
-		result,
-	)
+	response.Success(c, http.StatusOK, "Login successful", result)
 }
 
 // Refersh token controller

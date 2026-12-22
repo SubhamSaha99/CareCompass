@@ -12,6 +12,7 @@ import (
 	"github.com/SubhamSaha99/CareCompass/internal/modules/auth"
 	"github.com/SubhamSaha99/CareCompass/internal/modules/clinic"
 	"github.com/SubhamSaha99/CareCompass/internal/modules/doctor"
+	"github.com/SubhamSaha99/CareCompass/internal/modules/tourist"
 	"github.com/SubhamSaha99/CareCompass/internal/server"
 	"github.com/gin-gonic/gin"
 )
@@ -72,6 +73,7 @@ func main() {
 	auth.AuthRoutes(api, cfg, db, redisService, authRepository)
 	clinic.ClinicRoutes(api, cfg, db, redisService, authRepository)
 	doctor.DoctorRoutes(api, cfg, db, redisService, authRepository)
+	tourist.TouristRoutes(api, cfg, db, authRepository)
 
 	httpServer := server.New(app, cfg.Port)
 	httpServer.RunServer(mongoClient)

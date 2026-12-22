@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { Outlet, useOutletContext } from 'react-router-dom'
 
@@ -25,26 +25,35 @@ export function DashboardShell() {
   const [clinic, setClinic] = useState<Clinic | null>(null)
   const [clinicLoading, setClinicLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const latestRequestId = useRef(0)
 
   const refreshClinic = useCallback(async () => {
+    const requestId = ++latestRequestId.current
     setClinicLoading(true)
     setError(null)
     try {
       const profile = await getClinicProfile()
+      if (requestId !== latestRequestId.current) return
       setClinic(profile)
     } catch (err) {
+      if (requestId !== latestRequestId.current) return
       const message =
         err instanceof ApiError
           ? err.message
           : 'Could not load your clinic profile.'
       setError(message)
     } finally {
-      setClinicLoading(false)
+      if (requestId === latestRequestId.current) {
+        setClinicLoading(false)
+      }
     }
   }, [])
 
   useEffect(() => {
     void refreshClinic()
+    return () => {
+      latestRequestId.current += 1
+    }
   }, [refreshClinic])
 
   return (

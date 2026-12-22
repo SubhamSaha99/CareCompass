@@ -10,6 +10,7 @@ import (
 	"time"
 
 	clinicmodule "github.com/SubhamSaha99/CareCompass/internal/modules/clinic"
+	touristmodule "github.com/SubhamSaha99/CareCompass/internal/modules/tourist"
 	"github.com/SubhamSaha99/CareCompass/internal/utils/constant"
 	"github.com/SubhamSaha99/CareCompass/internal/utils/helpers"
 	"github.com/SubhamSaha99/CareCompass/internal/utils/token"
@@ -42,76 +43,48 @@ type AuthCache interface {
 	Delete(ctx context.Context, key string) error
 }
 
+type TouristRepositoryInterface interface {
+	CreateTourist(ctx context.Context, profile *touristmodule.Tourist) (bson.ObjectID, error)
+}
+
 type AuthService struct {
-	repository       AuthRepositoryInterface
-	clinicRepository ClinicRepositoryInterface
-	jwtSecret        []byte
-	tokeExpiry       time.Duration
-	cache            AuthCache
+	repository        AuthRepositoryInterface
+	clinicRepository  ClinicRepositoryInterface
+	touristRepository TouristRepositoryInterface
+	jwtSecret         []byte
+	tokeExpiry        time.Duration
+	cache             AuthCache
 }
 
 // Constructor
 func NewAuthService(
 	repository AuthRepositoryInterface,
 	clinicRepository ClinicRepositoryInterface,
+	touristRepository TouristRepositoryInterface,
 	jwtSecret string,
 	tokenExpiry time.Duration,
 	cacheService AuthCache,
 ) *AuthService {
 	return &AuthService{
-		repository:       repository,
-		clinicRepository: clinicRepository,
-		jwtSecret:        []byte(jwtSecret),
-		tokeExpiry:       tokenExpiry,
-		cache:            cacheService,
+		repository:        repository,
+		clinicRepository:  clinicRepository,
+		touristRepository: touristRepository,
+		jwtSecret:         []byte(jwtSecret),
+		tokeExpiry:        tokenExpiry,
+		cache:             cacheService,
 	}
 }
 
-// Register new user.
-func (s *AuthService) Register(
-	ctx context.Context,
-	req RegisterDTO,
-) (string, error) {
+// RegisterClinic creates a clinic owner account and its clinic profile.
+func (s *AuthService) RegisterClinic(ctx context.Context, req ClinicRegisterDTO) (string, error) {
 	email := strings.TrimSpace(req.Email)
-
-	// Check existing user.
-	existingUser, err := s.repository.FindByEmail(ctx, email)
-	if err == nil && existingUser != nil {
-		return "", fmt.Errorf("Register: %w", constant.ErrEmailAlreadyExists)
-	} else if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
-		return "", fmt.Errorf("Register: %w", err)
-	}
-
-	// Hashing password
-	passwordHash, err := bcrypt.GenerateFromPassword(
-		[]byte(req.Password),
-		bcrypt.DefaultCost,
-	)
+	userID, now, err := s.createUser(ctx, email, strings.TrimSpace(req.Mobile), "", req.Password, constant.UserTypeClinic)
 	if err != nil {
-		return "", fmt.Errorf("Register: hash password: %w", err)
-	}
-
-	// Create new user
-	now := time.Now().UTC()
-	user := &User{
-		Email:        email,
-		PasswordHash: string(passwordHash),
-		Type:         req.Type,
-		Status:       1,
-		CreatedAt:    now,
-		UpdatedAt:    now,
-	}
-
-	userId, err := s.repository.CreateUser(ctx, user)
-	if err != nil {
-		if mongo.IsDuplicateKeyError(err) {
-			return "", fmt.Errorf("Register: %w", constant.ErrEmailAlreadyExists)
-		}
-		return "", fmt.Errorf("Register: %w", err)
+		return "", fmt.Errorf("RegisterClinic: %w", err)
 	}
 
 	clinicRecord := &clinicmodule.Clinic{
-		OwnerUserID:        userId,
+		UserId:             userID,
 		ClinicName:         strings.TrimSpace(req.ClinicName),
 		ContactNumber:      strings.TrimSpace(req.Mobile),
 		ContactEmail:       email,
@@ -120,19 +93,67 @@ func (s *AuthService) Register(
 		UpdatedAt:          now,
 	}
 	if _, err := s.clinicRepository.CreateClinic(ctx, clinicRecord); err != nil {
-		if rollbackErr := s.repository.DeleteUser(ctx, userId); rollbackErr != nil {
-			return "", fmt.Errorf("Register: create clinic: %w (delete incomplete user: %v)", err, rollbackErr)
+		if rollbackErr := s.repository.DeleteUser(ctx, userID); rollbackErr != nil {
+			return "", fmt.Errorf("RegisterClinic: create clinic: %w (delete incomplete user: %v)", err, rollbackErr)
 		}
-		return "", fmt.Errorf("Register: create clinic: %w", err)
+		return "", fmt.Errorf("RegisterClinic: create clinic: %w", err)
+	}
+	return userID.Hex(), nil
+}
+
+// RegisterTourist creates a tourist account without creating a clinic profile.
+func (s *AuthService) RegisterTourist(ctx context.Context, req TouristRegisterDTO) (string, error) {
+	email := strings.TrimSpace(req.Email)
+	mobile := strings.TrimSpace(req.Mobile)
+	fullName := strings.TrimSpace(req.FullName)
+	userID, _, err := s.createUser(ctx, email, mobile, fullName, req.Password, constant.UserTypeTourist)
+	if err != nil {
+		return "", fmt.Errorf("RegisterTourist: %w", err)
+	}
+	now := time.Now().UTC()
+	profile := &touristmodule.Tourist{UserID: userID, FullName: fullName, Phone: mobile, Email: email, CreatedAt: now, UpdatedAt: now}
+	if _, err := s.touristRepository.CreateTourist(ctx, profile); err != nil {
+		if rollbackErr := s.repository.DeleteUser(ctx, userID); rollbackErr != nil {
+			return "", fmt.Errorf("RegisterTourist: create tourist profile: %w (delete incomplete user: %v)", err, rollbackErr)
+		}
+		return "", fmt.Errorf("RegisterTourist: create tourist profile: %w", err)
+	}
+	return userID.Hex(), nil
+}
+
+func (s *AuthService) createUser(ctx context.Context, email, mobile, fullName, password string, userType uint16) (bson.ObjectID, time.Time, error) {
+	existingUser, err := s.repository.FindByEmail(ctx, email)
+	if err == nil && existingUser != nil {
+		return bson.NilObjectID, time.Time{}, constant.ErrEmailAlreadyExists
+	} else if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+		return bson.NilObjectID, time.Time{}, err
 	}
 
-	return userId.Hex(), nil
+	passwordHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return bson.NilObjectID, time.Time{}, fmt.Errorf("hash password: %w", err)
+	}
+	now := time.Now().UTC()
+	user := &User{
+		Email: email, Mobile: mobile, FullName: fullName,
+		PasswordHash: string(passwordHash), Type: userType, Status: 1,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	userID, err := s.repository.CreateUser(ctx, user)
+	if err != nil {
+		if mongo.IsDuplicateKeyError(err) {
+			return bson.NilObjectID, time.Time{}, constant.ErrEmailAlreadyExists
+		}
+		return bson.NilObjectID, time.Time{}, err
+	}
+	return userID, now, nil
 }
 
 // User login service
 func (s *AuthService) Login(
 	ctx context.Context,
 	req LoginDTO,
+	userType uint16,
 	remoteAddr string,
 	userAgent string,
 ) (*LoginResponseDTO, error) {
@@ -164,7 +185,7 @@ func (s *AuthService) Login(
 		return nil, fmt.Errorf("Login: %w", err)
 	}
 
-	if user.Status != 1 {
+	if user.Status != 1 || user.Type != userType {
 		return nil, fmt.Errorf("Login: %w", constant.ErrInvalidCredentials)
 	}
 
@@ -207,6 +228,7 @@ func (s *AuthService) Login(
 	return &LoginResponseDTO{
 		User: UserResponseDTO{
 			ID:        user.ID.Hex(),
+			Username:  user.FullName,
 			Email:     user.Email,
 			CreatedAt: user.CreatedAt,
 		},
@@ -224,7 +246,7 @@ func (s *AuthService) Refresh(ctx context.Context, req RefreshTokenDTO) (*TokenP
 	if err != nil || claims.Type != token.RefreshTokenType || claims.SessionID == "" {
 		return nil, constant.ErrInvalidSession
 	}
-	
+
 	userID, err := bson.ObjectIDFromHex(claims.Subject)
 	if err != nil {
 		return nil, constant.ErrInvalidSession

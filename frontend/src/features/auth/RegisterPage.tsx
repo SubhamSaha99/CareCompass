@@ -30,12 +30,12 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { CLINIC_TYPE_OPTIONS } from '@/constants/regions'
-import { useAuth } from '@/features/auth/AuthContext'
+import { getDashboardPathForRole, useAuth } from '@/features/auth/AuthContext'
 import { ApiError } from '@/services/apiClient'
 import { registerClinic } from '@/services/authApi'
 
 export function RegisterPage() {
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, role } = useAuth()
   const navigate = useNavigate()
 
   const [clinicName, setClinicName] = useState('')
@@ -50,7 +50,7 @@ export function RegisterPage() {
   const [error, setError] = useState<string | null>(null)
 
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />
+    return <Navigate to={getDashboardPathForRole(role)} replace />
   }
 
   const handleSubmit = async (e: FormEvent) => {
@@ -84,7 +84,6 @@ export function RegisterPage() {
         clinic_name: trimmedName,
         mobile: trimmedMobile,
         email: trimmedEmail,
-        type: Number.parseInt(clinicType, 10) || 1,
         password,
       })
 

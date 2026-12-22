@@ -1,8 +1,9 @@
-export interface RegisterDTO {
+export type UserRole = 'clinic' | 'tourist'
+
+export interface ClinicRegisterDTO {
   clinic_name: string
   mobile: string
   email: string
-  type: number
   password: string
 }
 
@@ -10,7 +11,7 @@ export interface RegisterResponseData {
   user_id: string
 }
 
-export interface LoginDTO {
+export interface AuthLoginDTO {
   email: string
   password: string
 }
@@ -35,4 +36,11 @@ export interface TokenPairDTO {
   refresh_token: string
   token_type: string
   expires_in: number
+}
+
+export interface TouristRegisterDTO {
+  full_name: string
+  mobile: string
+  email: string
+  password: string
 }
